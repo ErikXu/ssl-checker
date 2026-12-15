@@ -60,19 +60,41 @@ var CheckCmd = &cobra.Command{
 			return fmt.Errorf("配置文件中未找到任何 sites")
 		}
 
+		// 在 CheckCmd 的 RunE 中使用带缓冲的 channel 限制最大并发数为 5
 		results := make([]SSLInfo, len(cfg.Sites))
 		var wg sync.WaitGroup
+		sem := make(chan struct{}, 5) // 控制最大并发数，避免触发 WAF 频控
+
 		for i, site := range cfg.Sites {
 			wg.Add(1)
 			go func(idx int, target string) {
 				defer wg.Done()
-				results[idx] = inspectSSL(target)
+				sem <- struct{}{}        // 获取令牌
+				defer func() { <-sem }() // 释放令牌
+
+				results[idx] = inspectSSLWithRetry(target, 3) // 最多尝试 3 次
 			}(i, site)
 		}
 		wg.Wait()
 
 		return renderOutput(results, outputFormat)
 	},
+}
+
+// inspectSSLWithRetry 对偶发网络错误（如 EOF、超时）进行自动重试
+func inspectSSLWithRetry(rawSite string, maxAttempts int) SSLInfo {
+	var info SSLInfo
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		info = inspectSSL(rawSite)
+		if info.Error == "" {
+			return info
+		}
+		// 如果不是最后一次尝试，等待短暂时间后重试（500ms, 1000ms...）
+		if attempt < maxAttempts {
+			time.Sleep(time.Duration(attempt) * 500 * time.Millisecond)
+		}
+	}
+	return info
 }
 
 func inspectSSL(rawSite string) SSLInfo {
@@ -85,10 +107,20 @@ func inspectSSL(rawSite string) SSLInfo {
 		host = host + ":443"
 	}
 
+	// 提取不带端口的纯域名，用于 SNI
+	serverName, _, err := net.SplitHostPort(host)
+	if err != nil {
+		serverName = host
+	}
+
 	dialer := &net.Dialer{Timeout: 10 * time.Second}
-	conn, err := tls.DialWithDialer(dialer, "tcp", host, &tls.Config{
+	tlsConfig := &tls.Config{
 		InsecureSkipVerify: true,
-	})
+		ServerName:         serverName,       // 显式指定 SNI
+		MinVersion:         tls.VersionTLS10, // 兼容老旧 TLS 版本的服务器
+	}
+
+	conn, err := tls.DialWithDialer(dialer, "tcp", host, tlsConfig)
 	if err != nil {
 		info.Error = err.Error()
 		return info
