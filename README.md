@@ -107,6 +107,21 @@ kubectl get ingress -A -o jsonpath='{range .items[*].spec.rules[*]}- {.host}{"\n
   echo "sites:"
   kubectl get ingress -A -o jsonpath='{range .items[*].spec.rules[*]}  - {.host}{"\n"}{end}' | grep -v '^  - $' | sort -u
 } > sites.yaml
+
+# 兼容 traefik ingress route
+{
+  echo "sites:"
+  {
+    # 1. 提取原生 Ingress 的 host
+    kubectl get ingress -A -o jsonpath='{range .items[*].spec.rules[*]}{.host}{"\n"}{end}'
+    
+    # 2. 提取 Traefik IngressRoute 的 Host(`...`)
+    kubectl get ingressroute -A -o jsonpath='{range .items[*].spec.routes[*]}{.match}{"\n"}{end}' \
+      | grep -oE 'Host\(`[^`]+`' \
+      | sed -E 's/Host\(`([^`]+)`/\1/'
+  } | grep -v '^$' | sort -u | sed 's/^/  - /'
+} > sites.yaml
+
 ```
 
 ## 依赖库
