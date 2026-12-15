@@ -4,11 +4,14 @@ import (
 	"fmt"
 	"os"
 
+	"ssl-checker/cmd/check"
+
 	"github.com/spf13/cobra"
 )
 
 func init() {
 	rootCmd.AddCommand(versionCmd)
+	rootCmd.AddCommand(check.CheckCmd)
 }
 
 var rootCmd = &cobra.Command{

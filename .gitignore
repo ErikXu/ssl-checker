@@ -16,3 +16,6 @@
 
 # Binary package
 ssl-checker
+
+# yaml input
+*.yaml
