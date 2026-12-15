@@ -99,8 +99,14 @@ ssl-checker check -p <配置文件路径> [-f <输出格式>]
 ## kubernetes ingress 快速检测
 
 ```bash
-# 把所有 ingress host 规整到 sites.yaml
-echo "sites:" && kubectl get ingress -A -o jsonpath='{range .items[*].spec.rules[*]}- {.host}{"\n"}{end}' | sort -u
+# 输出所有 ingress host
+kubectl get ingress -A -o jsonpath='{range .items[*].spec.rules[*]}- {.host}{"\n"}{end}' | sort -u
+
+# 把所有 ingress host 输出到 sites.yaml
+{
+  echo "sites:"
+  kubectl get ingress -A -o jsonpath='{range .items[*].spec.rules[*]}  - {.host}{"\n"}{end}' | grep -v '^  - $' | sort -u
+} > sites.yaml
 ```
 
 ## 依赖库
