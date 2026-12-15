@@ -96,6 +96,13 @@ ssl-checker check -p <配置文件路径> [-f <输出格式>]
 ./ssl-checker check -p sites.yaml -f html > report.html
 ```
 
+## kubernetes ingress 快速检测
+
+```bash
+# 把所有 ingress host 规整到 sites.yaml
+echo "sites:" && kubectl get ingress -A -o jsonpath='{range .items[*].spec.rules[*]}- {.host}{"\n"}{end}' | sort -u
+```
+
 ## 依赖库
 
 - [spf13/cobra](https://github.com) - CLI 命令行框架
